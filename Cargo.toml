@@ -1,0 +1,26 @@
+[package]
+name = "residency-heat"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "Apache-2.0"
+description = "Residency heat — the Warm/Cooling/Cold temperature sense over an injected activity signal. Zero runtime dependencies."
+repository = "https://github.com/SuperInstance/residency-heat"
+documentation = "https://docs.rs/residency-heat"
+readme = "README.md"
+keywords = ["residency", "heat", "cold-cell", "state-machine", "fleet"]
+categories = ["development-tools"]
+
+[dev-dependencies]
+# THE ORACLE. tests/oracle/residency.rs is a byte-for-byte copy of
+# OpenConstruct's crates/openshell-construct/src/residency.rs at revision
+# b47ef7966134c80b48bf34b06918ca82b1943d1c, vendored because cargo forbids one
+# dependency from naming both `git` and `path`. These three crates exist only
+# so that upstream's file compiles unchanged; they are NEVER runtime
+# dependencies, and the CI zero-dependency check fails if one ever is.
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+
+[profile.release]
+opt-level = 2

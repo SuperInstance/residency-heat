@@ -1,0 +1,81 @@
+name: ci
+
+# The gates this crate promises, enforced by the repository:
+#
+#   * fmt and clippy, with warnings never weakened (-D warnings).
+#   * a build and the full test suite.
+#   * a ZERO-dependency check that FAILS if a runtime dependency appears.
+#   * an oracle check: tests/oracle/residency.rs must be byte-for-byte the
+#     upstream OpenConstruct file at the pinned revision. Without it, the
+#     differential test would be measuring the crate against a transcription
+#     of the oracle rather than against the oracle.
+#
+# Rules this file obeys (the fleet's house shape):
+#   * NO third-party actions. actions/checkout@v7 is the only action used;
+#     its major tag was verified to resolve and to have a published release.
+#   * The suite is self-contained: no environment variables, no secrets, no
+#     live service, no sockets. The one network call is fetching a public
+#     file from a public repository, in the `oracle-is-upstream` job.
+#   * `permissions: contents: read` — the workflow never writes to the repo.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: fmt + clippy
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: cargo fmt --check
+        run: cargo fmt --all --check
+      - name: cargo clippy -D warnings
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+  build:
+    name: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: cargo build
+        run: cargo build --locked --all-targets
+
+  test:
+    name: test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: cargo test
+        run: cargo test --locked
+
+  zero-dep:
+    name: zero runtime dependencies
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: fail if a runtime dependency appears
+        run: bash scripts/check-zero-deps.sh
+
+  oracle-is-upstream:
+    name: the oracle is upstream, byte for byte
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: fetch the pinned upstream file and diff it against the vendored oracle
+        run: |
+          set -euo pipefail
+          rev=b47ef7966134c80b48bf34b06918ca82b1943d1c
+          curl -sSfL -o /tmp/upstream_residency.rs \
+            "https://raw.githubusercontent.com/SuperInstance/OpenConstruct/${rev}/crates/openshell-construct/src/residency.rs"
+          echo "upstream sha256:"
+          sha256sum /tmp/upstream_residency.rs
+          echo "vendored sha256:"
+          sha256sum tests/oracle/residency.rs
+          diff -u /tmp/upstream_residency.rs tests/oracle/residency.rs
+          echo "RESULT: ok=oracle_is_upstream"
